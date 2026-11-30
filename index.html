@@ -154,45 +154,60 @@ const TASKS=[
 
 const map=L.map('map',{worldCopyJump:false,maxBounds:[[-88,-200],[88,200]],maxBoundsViscosity:1,minZoom:1,maxZoom:17,zoomSnap:0.5}).setView([20,10],2);
 const OTM_URL='https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',OTM_ATTR='© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM | стиль © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)';
-// OpenTopoMap до 10-го масштаба рисует физическую карту (цвета высот), с 11-го — топографическую; для «Физической» берём только первую
-const physTiles=()=>L.tileLayer(OTM_URL,{maxNativeZoom:10,maxZoom:17,noWrap:true,attribution:OTM_ATTR});
 const topoAll=L.tileLayer(OTM_URL,{maxZoom:17,noWrap:true,attribution:OTM_ATTR});
 // основной ключ работает только на xeningem.github.io, второй — на локальной копии (localhost)
 const CARTO_KEY=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)?'cb1_5iph_2_07297c480629d302f67661a7':'cb1_5iph_1_5a1c6bd60194a5bc9d3c3afb';
 const CARTO_ATTR='© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © <a href="https://carto.com/attributions">CARTO</a>';
-// векторный Voyager; labelsOnly: оставить только подписи мест и вод (для наложения на физическую карту)
-function voyager(labelsOnly){
+// векторный Voyager. mode: 'full' — обычная карта; 'labels' — только подписи мест и вод (поверх снимков);
+// 'relief' / 'reliefLabels' — физическая: цвета высот и тени рельефа по карте высот + реки, озёра, границы (и подписи)
+const DEM={type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],encoding:'terrarium',tileSize:256,maxzoom:15,
+  attribution:'Высоты: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a> (SRTM, GMTED, ETOPO1)'};
+const HYPSO=['interpolate',['linear'],['elevation'],-500,'#2e7a3c',0,'#3f8f4a',100,'#62a64e',250,'#97c267',500,'#dcd88a',800,'#e6c57a',1200,'#d9a35c',1800,'#bf7f45',2500,'#9c5e35',3500,'#86513a',4500,'#b5a397',5500,'#f4f1ee'];
+function voyager(mode){
+  const labelsOnly=mode==='labels',relief=mode==='relief'||mode==='reliefLabels',withLabels=mode!=='relief';
   const lay=L.maplibreGL({style:'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json?key='+CARTO_KEY,attribution:CARTO_ATTR,pane:labelsOnly?'labels':'tilePane'});
   // адаптер сам добавляет подпись авторов при загрузке, но не убирает её — убираем сами
   let attr='';lay.on('add',()=>lay.getMaplibreMap().once('load',()=>{attr=lay.getAttribution()}));
   lay.on('remove',()=>{if(attr)map.attributionControl.removeAttribution(attr);attr=''});
   lay.on('add',()=>{const gl=lay.getMaplibreMap();gl.once('style.load',()=>{
     const ru=['get','name:ru'],EN='["get","name:en"]',RU='["coalesce",["get","name:ru"],["get","name:en"]]';
+    const hide=id=>gl.setLayoutProperty(id,'visibility','none');
+    if(relief){
+      gl.addSource('dem',DEM);
+      gl.addLayer({id:'hypso',type:'color-relief',source:'dem',paint:{'color-relief-color':HYPSO}},'landcover');
+      gl.addLayer({id:'shade',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':.45,'hillshade-shadow-color':'#3d3426','hillshade-highlight-color':'rgba(255,255,255,.35)','hillshade-accent-color':'#3d3426'}},'landcover');
+      gl.setPaintProperty('water','fill-color','#8fc1e3');gl.setPaintProperty('water_shadow','fill-color','#a6cfe9');
+      gl.setPaintProperty('waterway','line-color','#4f93cf');
+      gl.setPaintProperty('boundary_country_inner','line-color','rgba(110,60,80,.75)');gl.setPaintProperty('boundary_country_outline','line-opacity',.25);
+    }
     for(const l of gl.getStyle().layers){
-      if(labelsOnly&&(l.type!=='symbol'||!/^(place_|watername_|waterway_label)/.test(l.id)||/hamlet|suburb/.test(l.id))){gl.setLayoutProperty(l.id,'visibility','none');continue}
-      if(l.type!=='symbol'||/^roadname|housenumber/.test(l.id))continue;
+      if(labelsOnly&&(l.type!=='symbol'||!/^(place_|watername_|waterway_label)/.test(l.id)||/hamlet|suburb/.test(l.id))){hide(l.id);continue}
+      if(relief&&/^(tunnel|road|bridge|rail|aeroway|building|landuse_residential|boundary_county|boundary_state)/.test(l.id)){hide(l.id);continue}
+      if(l.type!=='symbol')continue;
+      if(relief&&(!withLabels||/^(roadname|housenumber|poi)/.test(l.id))){hide(l.id);continue}
+      if(/^roadname|housenumber/.test(l.id))continue;
       const tf=gl.getLayoutProperty(l.id,'text-field');if(!tf||typeof tf!=='object')continue;const s=JSON.stringify(tf);
       try{if(s.includes(EN))gl.setLayoutProperty(l.id,'text-field',JSON.parse(s.split(EN).join(RU)));
         else if(tf[0]!=='step'&&tf[0]!=='interpolate')gl.setLayoutProperty(l.id,'text-field',['coalesce',ru,tf])}catch(_){}}})});
   return lay}
-const osm=voyager(false);
+const osm=voyager('full');
 // природная: безоблачные снимки Sentinel-2 + тени рельефа Esri, наложенные умножением
 map.createPane('shade');Object.assign(map.getPane('shade').style,{zIndex:250,mixBlendMode:'multiply',pointerEvents:'none'});
 map.createPane('labels');Object.assign(map.getPane('labels').style,{zIndex:350,pointerEvents:'none'});
 const S2_ATTR='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> © EOX (Copernicus Sentinel 2024) | рельеф: Esri';
 const s2=()=>L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg',{maxNativeZoom:14,maxZoom:17,noWrap:true,className:'s2',attribution:S2_ATTR});
 const shade=()=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',{pane:'shade',maxNativeZoom:16,maxZoom:17,noWrap:true,opacity:.55});
-const nat=L.layerGroup([s2(),shade()]),natLab=L.layerGroup([s2(),shade(),voyager(true)]);
-const physLab=L.layerGroup([physTiles(),voyager(true)]);
-const phys=physTiles();
+const nat=L.layerGroup([s2(),shade()]),natLab=L.layerGroup([s2(),shade(),voyager('labels')]);
+const physLab=voyager('reliefLabels');
+const phys=voyager('relief');
 const BASES={'Природная с подписями':natLab,'Природная (спутник)':nat,'Физическая':phys,'Физическая с подписями':physLab,'Топографическая (OpenTopoMap)':topoAll,'Обычная (OpenStreetMap)':osm},HASH={natl:natLab,nat:nat,osm:osm,topo:topoAll,phys:phys,physl:physLab},DEF=natLab;
 const hp=location.hash.slice(1).split('/');(HASH[hp[0]]||DEF).addTo(map);
-const MAXZ=l=>l===phys||l===physLab?12:l===nat||l===natLab?16:17;const fitZoom=l=>{map.setMaxZoom(MAXZ(l));if(map.getZoom()>MAXZ(l))map.setZoom(MAXZ(l))};
+const MAXZ=l=>l===nat||l===natLab?16:17;const fitZoom=l=>{map.setMaxZoom(MAXZ(l));if(map.getZoom()>MAXZ(l))map.setZoom(MAXZ(l))};
 fitZoom(HASH[hp[0]]||DEF);
 if(hp.length===4&&hp.slice(1).every(x=>isFinite(+x)&&x!==''))map.setView([+hp[2],+hp[3]],Math.min(+hp[1],map.getMaxZoom()));
 
 L.control.layers(BASES,null,{collapsed:true}).addTo(map);
-// физическая карта есть только до 10-го масштаба: дальше разрешаем приблизить на два шага
+// у снимков подробности есть только до 14-го масштаба
 map.on('baselayerchange',e=>fitZoom(e.layer));
 map.on('baselayerchange',e=>{const k=Object.keys(HASH).find(k=>HASH[k]===e.layer);try{history.replaceState(null,'',e.layer===DEF?location.pathname:'#'+k)}catch(_){}});
 
