@@ -165,8 +165,11 @@ osm.once('add',()=>{const gl=osm.getMaplibreMap();let done=false;
       const tf=gl.getLayoutProperty(l.id,'text-field');if(!tf||typeof tf!=='object')continue;const s=JSON.stringify(tf);
       try{if(s.includes(EN))gl.setLayoutProperty(l.id,'text-field',JSON.parse(s.split(EN).join(RU)));
         else if(tf[0]!=='step'&&tf[0]!=='interpolate')gl.setLayoutProperty(l.id,'text-field',['coalesce',ru,tf])}catch(_){}}})});
-const phys=L.layerGroup([esri,topo]).addTo(map);
-L.control.layers({'Физическая':phys,'Рельеф (OpenTopoMap)':topoAll,'Обычная (OpenStreetMap)':osm},null,{collapsed:true}).addTo(map);
+const phys=L.layerGroup([esri,topo]);
+const BASES={'Физическая':phys,'Рельеф (OpenTopoMap)':topoAll,'Обычная (OpenStreetMap)':osm},HASH={osm:osm,topo:topoAll,phys:phys};
+(HASH[location.hash.slice(1)]||phys).addTo(map);
+L.control.layers(BASES,null,{collapsed:true}).addTo(map);
+map.on('baselayerchange',e=>{const k=Object.keys(HASH).find(k=>HASH[k]===e.layer);try{history.replaceState(null,'',k==='phys'?location.pathname:'#'+k)}catch(_){}});
 // если Esri недоступен, переключаемся на OpenTopoMap
 let esriErr=0,esriOk=0;esri.on('tileload',()=>esriOk++);esri.on('tileerror',()=>{if(++esriErr>=4&&!esriOk&&map.hasLayer(phys)){map.removeLayer(phys);topoAll.addTo(map)}});
 
