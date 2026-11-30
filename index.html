@@ -36,10 +36,20 @@ input.txt{flex:1 1 10em}
 .fb{margin:8px 0 0!important;font-size:15px!important}
 .fb.ok{color:var(--ok)!important}.fb.bad{color:var(--bad)!important}
 .pt{background:var(--panel);border-radius:14px;padding:14px}
-.fmt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 10px;align-items:center;font-size:15px}
-.fmt span{color:var(--soft);font-size:13px}
-.fmt b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.fmt .btn{min-height:36px;padding:0 10px;font-size:14px}
+.fmt{display:flex;flex-direction:column}
+.fr{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.fr:first-child{border-top:0;padding-top:0}
+.fr>div{flex:1}
+.fr span{display:block;color:var(--soft);font-size:12px;line-height:1.3}
+.fr b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.35}
+.fr b i{font-style:normal;white-space:nowrap}
+.cp{flex:none;width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;cursor:pointer}
+.cp:hover{border-color:var(--ink)}
+.cp svg{width:18px;height:18px}
+details.more{border:1px solid var(--line);border-radius:14px;padding:0 14px}
+details.more>summary{cursor:pointer;padding:12px 0;font-weight:600;color:var(--soft)}
+details.more[open]>summary{color:var(--ink)}
+details.more>div{display:flex;flex-direction:column;gap:12px;padding-bottom:14px}
 .res{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
 .res button{width:100%;text-align:left;font:15px system-ui,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
 .res button:hover{border-color:var(--ink)}
@@ -87,18 +97,20 @@ aside{overflow:visible;margin-top:14px}
     </form>
     <p class="muted" id="smsg" hidden></p>
     <ul class="res" id="sres"></ul>
+    <div class="legend"><span><i class="sym sv"></i>вулкан</span><span><i class="sym sm"></i>гора</span><span><i class="sym sw"></i>водопад</span><span><i class="sym sc"></i>город</span></div>
   </div>
 
   <div class="pt" id="pt">
     <h2 id="ptTitle">Точка с флажком</h2>
     <p class="muted" id="ptEmpty" style="margin:0">Нажми на карту или найди место, и здесь появятся его координаты.</p>
     <div class="fmt" id="ptFmt" hidden>
-      <span>Градусы</span><b id="pf1"></b><button class="btn" type="button" data-copy="pf1">Копировать</button>
-      <span>С минутами и секундами</span><b id="pf2"></b><button class="btn" type="button" data-copy="pf2">Копировать</button>
-      <span>Десятичные</span><b id="pf3"></b><button class="btn" type="button" data-copy="pf3">Копировать</button>
+      <div class="fr"><div><span>Градусы</span><b id="pf1"></b></div><button class="cp" type="button" data-copy="pf1" title="Копировать" aria-label="Копировать градусы"></button></div>
+      <div class="fr"><div><span>Минуты и секунды</span><b id="pf2"></b></div><button class="cp" type="button" data-copy="pf2" title="Копировать" aria-label="Копировать с минутами и секундами"></button></div>
+      <div class="fr"><div><span>Десятичные</span><b id="pf3"></b></div><button class="cp" type="button" data-copy="pf3" title="Копировать" aria-label="Копировать десятичные"></button></div>
     </div>
   </div>
 
+  <details class="more"><summary>Поиск по координатам и задания</summary><div>
   <div class="find">
     <h2>Найти точку по координатам</h2>
     <form id="ff" class="row">
@@ -108,9 +120,9 @@ aside{overflow:visible;margin-top:14px}
       <select id="fEW" aria-label="Полушарие по долготе"><option value="1">° в.д.</option><option value="-1" selected>° з.д.</option></select>
       <button class="btn main" type="submit">Показать</button>
     </form>
-    <div class="legend"><span><i class="sym sv"></i>вулкан</span><span><i class="sym sm"></i>гора</span><span><i class="sym sw"></i>водопад</span><span><i class="sym sc"></i>город</span></div>
   </div>
   <div class="tasks" id="tasks"></div>
+  </div></details>
 </aside>
 </div>
 
@@ -188,10 +200,14 @@ const flagSvg='<svg class="flag" viewBox="0 0 22 30" style="transform:translate(
 const $=id=>document.getElementById(id);
 function setPanel(lat,lon,name){const a=fmt(lat,'с.ш.','ю.ш.'),b=fmt(lon,'в.д.','з.д.');
   $('ptTitle').textContent=name||'Точка с флажком';$('ptEmpty').hidden=true;$('ptFmt').hidden=false;
-  $('pf1').textContent=a.whole+', '+b.whole;$('pf2').textContent=a.exact+', '+b.exact;$('pf3').textContent=dec(lat)+', '+dec(lon)}
+  const put=(id,x,y)=>{const el=$(id),i1=document.createElement('i'),i2=document.createElement('i');i1.textContent=x+',';i2.textContent=y;el.replaceChildren(i1,' ',i2)};
+  put('pf1',a.whole,b.whole);put('pf2',a.exact,b.exact);put('pf3',dec(lat),dec(lon))}
+const ICO_COPY='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>',
+ICO_OK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg>';
+document.querySelectorAll('.cp').forEach(b=>b.innerHTML=ICO_COPY);
 document.getElementById('pt').addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;const txt=$(b.dataset.copy).textContent;let ok=false;
   try{await navigator.clipboard.writeText(txt);ok=true}catch(_){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy')}catch(__){}ta.remove()}
-  b.textContent=ok?'Скопировано':'Не вышло';setTimeout(()=>b.textContent='Копировать',1500)});
+  b.innerHTML=ok?ICO_OK:'✕';b.title=ok?'Скопировано':'Не получилось';setTimeout(()=>{b.innerHTML=ICO_COPY;b.title='Копировать'},1500)});
 function addPin(lat,lon,key,name){
   if(pins[key])pinLayer.removeLayer(pins[key]);
   const a=fmt(lat,'с.ш.','ю.ш.'),b=fmt(lon,'в.д.','з.д.'),lbl=(name?name+': ':key!=='click'&&key!=='search'?key+': ':'')+a.whole+', '+b.whole;
