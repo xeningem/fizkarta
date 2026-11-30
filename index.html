@@ -35,6 +35,16 @@ input.txt{flex:1 1 10em}
 .task p{margin:0 0 10px;color:var(--soft);font-size:15px}
 .fb{margin:8px 0 0!important;font-size:15px!important}
 .fb.ok{color:var(--ok)!important}.fb.bad{color:var(--bad)!important}
+.pt{background:var(--panel);border-radius:14px;padding:14px}
+.fmt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 10px;align-items:center;font-size:15px}
+.fmt span{color:var(--soft);font-size:13px}
+.fmt b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.fmt .btn{min-height:36px;padding:0 10px;font-size:14px}
+.res{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.res button{width:100%;text-align:left;font:15px system-ui,sans-serif;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;cursor:pointer}
+.res button:hover{border-color:var(--ink)}
+.res small{display:block;color:var(--soft);font-size:13px}
+.muted{color:var(--soft);font-size:14px;margin:6px 0 0}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--soft);margin-top:10px}
 .sym{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-1px}
 .sv{background:#c62828;clip-path:polygon(50% 0,100% 100%,0 100%)}
@@ -69,6 +79,26 @@ aside{overflow:visible;margin-top:14px}
 </div>
 
 <aside>
+  <div class="find">
+    <h2>Найти город или место</h2>
+    <form id="sf" class="row">
+      <input class="txt" id="sq" type="search" placeholder="Например, Нью-Дели или Байкал" autocomplete="off" aria-label="Название">
+      <button class="btn main" type="submit">Найти</button>
+    </form>
+    <p class="muted" id="smsg" hidden></p>
+    <ul class="res" id="sres"></ul>
+  </div>
+
+  <div class="pt" id="pt">
+    <h2 id="ptTitle">Точка с флажком</h2>
+    <p class="muted" id="ptEmpty" style="margin:0">Нажми на карту или найди место, и здесь появятся его координаты.</p>
+    <div class="fmt" id="ptFmt" hidden>
+      <span>Градусы</span><b id="pf1"></b><button class="btn" type="button" data-copy="pf1">Копировать</button>
+      <span>С минутами и секундами</span><b id="pf2"></b><button class="btn" type="button" data-copy="pf2">Копировать</button>
+      <span>Десятичные</span><b id="pf3"></b><button class="btn" type="button" data-copy="pf3">Копировать</button>
+    </div>
+  </div>
+
   <div class="find">
     <h2>Найти точку по координатам</h2>
     <form id="ff" class="row">
@@ -116,11 +146,13 @@ L.control.layers({'Физическая':phys,'Рельеф (OpenTopoMap)':topoA
 // если Esri недоступен, переключаемся на OpenTopoMap
 let esriErr=0,esriOk=0;esri.on('tileload',()=>esriOk++);esri.on('tileerror',()=>{if(++esriErr>=4&&!esriOk&&map.hasLayer(phys)){map.removeLayer(phys);topoAll.addTo(map)}});
 
-function fmt(v,pos,neg){const a=Math.abs(v),d=Math.floor(a),m=Math.floor((a-d)*60);return {whole:Math.round(a)+'° '+(v>=0?pos:neg),exact:d+'°'+String(m).padStart(2,'0')+'′ '+(v>=0?pos:neg)}}
+function fmt(v,pos,neg){const h=v>=0?pos:neg,ts=Math.round(Math.abs(v)*3600),d=Math.floor(ts/3600),m=Math.floor(ts%3600/60),s=ts%60;
+  return {whole:Math.round(Math.abs(v))+'° '+h,exact:d+'°'+String(m).padStart(2,'0')+'′'+String(s).padStart(2,'0')+'″ '+h}}
+const dec=v=>v.toFixed(5).replace(/0+$/,'').replace(/\.$/,'');
 function wrapLon(lo){return ((lo+540)%360)-180}
 const roMain=document.getElementById('roMain'),roExact=document.getElementById('roExact');
 function show(lat,lon){if(lat==null){roMain.textContent='Наведи на карту';roExact.textContent='';return}
-  const a=fmt(lat,'с.ш.','ю.ш.'),b=fmt(lon,'в.д.','з.д.');roMain.textContent=a.whole+', '+b.whole;roExact.textContent='точнее: '+a.exact+', '+b.exact}
+  const a=fmt(lat,'с.ш.','ю.ш.'),b=fmt(lon,'в.д.','з.д.');roMain.textContent=a.whole+', '+b.whole;roExact.textContent=a.exact+', '+b.exact+' · '+dec(lat)+', '+dec(lon)}
 map.on('mousemove',e=>show(e.latlng.lat,wrapLon(e.latlng.lng)));
 
 // градусная сетка
@@ -153,14 +185,34 @@ map.on('moveend zoomend',drawObj);
 // флажки
 const pinLayer=L.layerGroup().addTo(map);let pins={};
 const flagSvg='<svg class="flag" viewBox="0 0 22 30" style="transform:translate(-1px,-29px)"><path d="M2 2v27" stroke="#5a1a0c" stroke-width="2"/><path d="M2 2l18 5-18 6z" fill="#e8451e"/><circle cx="2" cy="28" r="2.5" fill="#e8451e"/></svg>';
-function addPin(lat,lon,key){
+const $=id=>document.getElementById(id);
+function setPanel(lat,lon,name){const a=fmt(lat,'с.ш.','ю.ш.'),b=fmt(lon,'в.д.','з.д.');
+  $('ptTitle').textContent=name||'Точка с флажком';$('ptEmpty').hidden=true;$('ptFmt').hidden=false;
+  $('pf1').textContent=a.whole+', '+b.whole;$('pf2').textContent=a.exact+', '+b.exact;$('pf3').textContent=dec(lat)+', '+dec(lon)}
+document.getElementById('pt').addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;const txt=$(b.dataset.copy).textContent;let ok=false;
+  try{await navigator.clipboard.writeText(txt);ok=true}catch(_){const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy')}catch(__){}ta.remove()}
+  b.textContent=ok?'Скопировано':'Не вышло';setTimeout(()=>b.textContent='Копировать',1500)});
+function addPin(lat,lon,key,name){
   if(pins[key])pinLayer.removeLayer(pins[key]);
-  const a=fmt(lat,'с.ш.','ю.ш.'),b=fmt(lon,'в.д.','з.д.'),lbl=(key!=='click'?key+': ':'')+a.whole+', '+b.whole;
+  const a=fmt(lat,'с.ш.','ю.ш.'),b=fmt(lon,'в.д.','з.д.'),lbl=(name?name+': ':key!=='click'&&key!=='search'?key+': ':'')+a.whole+', '+b.whole;
   pins[key]=L.marker([lat,lon],{interactive:false,icon:L.divIcon({className:'',iconSize:null,html:'<div style="position:relative">'+flagSvg+'<div class="pinlab" style="position:absolute;left:22px;top:-30px">'+lbl+'</div></div>'})}).addTo(pinLayer);
-  show(lat,lon);
+  show(lat,lon);setPanel(lat,lon,name||(key!=='click'?key:''));
 }
 map.on('click',e=>{const lo=wrapLon(e.latlng.lng);addPin(e.latlng.lat,lo,'click')});
 
+const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/^о\.\s*/,'').trim();
+let lastQ=0;
+document.getElementById('sf').addEventListener('submit',async e=>{e.preventDefault();const q=$('sq').value.trim(),msg=$('smsg'),ul=$('sres');ul.innerHTML='';msg.hidden=true;if(!q)return;
+  const nq=norm(q),local=OBJ.filter(o=>norm(o[0]).includes(nq)).map(o=>({name:o[0].replace(/^о\. /,''),sub:'с этой карты',lat:o[1],lon:o[2],z:o[3]==='c'?9:o[3]==='i'||o[3]==='r'?6:10}));
+  const render=list=>{ul.innerHTML='';list.forEach((r,i)=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.textContent=r.name;const sm=document.createElement('small');sm.textContent=r.sub;b.appendChild(sm);
+    b.onclick=()=>{addPin(r.lat,r.lon,'search',r.name);map.flyTo([r.lat,r.lon],r.z);document.querySelector('.mapbox').scrollIntoView({behavior:'smooth',block:'nearest'})};li.appendChild(b);ul.appendChild(li)})};
+  render(local);msg.hidden=false;msg.textContent='Ищу…';
+  const wait=1100-(Date.now()-lastQ);if(wait>0)await new Promise(r=>setTimeout(r,wait));lastQ=Date.now();
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ru&q='+encodeURIComponent(q));const js=await r.json();
+    const zt={city:9,town:11,village:13,country:4,state:6,island:7,peak:12,volcano:11,waterfall:13,river:7,water:8,lake:8,mountain_range:6};
+    const web=js.map(o=>({name:o.name||o.display_name.split(',')[0],sub:o.display_name,lat:+o.lat,lon:+o.lon,z:zt[o.type]||zt[o.addresstype]||9}));
+    const all=local.concat(web);render(all);msg.hidden=!!all.length;msg.textContent='Ничего не нашлось. Проверь, как написано название.'}
+  catch(_){msg.textContent=local.length?'Интернет-поиск сейчас недоступен, показаны места с этой карты.':'Поиск сейчас недоступен. Попробуй позже.'}});
 document.getElementById('ff').addEventListener('submit',e=>{e.preventDefault();
   const la=(+document.getElementById('fLat').value||0)*document.getElementById('fNS').value,lo=(+document.getElementById('fLon').value||0)*document.getElementById('fEW').value;
   if(Math.abs(la)>85||Math.abs(lo)>180)return;addPin(la,lo,'Точка');map.flyTo([la,lo],6)});
