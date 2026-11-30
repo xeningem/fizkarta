@@ -154,7 +154,8 @@ const TASKS=[
 const map=L.map('map',{worldCopyJump:false,maxBounds:[[-88,-200],[88,200]],maxBoundsViscosity:1,minZoom:1,maxZoom:17,zoomSnap:0.5}).setView([20,10],2);
 const esri=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:8,maxZoom:17,noWrap:true,attribution:'Рельеф: Esri, US National Park Service'});
 const topoAll=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,noWrap:true,attribution:'© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM | стиль © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'});
-const CARTO_KEY='cb1_5iph_1_5a1c6bd60194a5bc9d3c3afb';
+// основной ключ работает только на xeningem.github.io, второй — на локальной копии (localhost)
+const CARTO_KEY=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)?'cb1_5iph_2_07297c480629d302f67661a7':'cb1_5iph_1_5a1c6bd60194a5bc9d3c3afb';
 const osm=L.maplibreGL({style:'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json?key='+CARTO_KEY,attribution:'© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © <a href="https://carto.com/attributions">CARTO</a>'});
 // подписи на русском: name:ru, если есть, иначе как в стиле
 osm.once('add',()=>{const gl=osm.getMaplibreMap();let done=false;
