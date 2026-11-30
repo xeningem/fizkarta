@@ -169,9 +169,7 @@ const phys=L.layerGroup([esri,topo]);
 const BASES={'Физическая':phys,'Рельеф (OpenTopoMap)':topoAll,'Обычная (OpenStreetMap)':osm},HASH={osm:osm,topo:topoAll,phys:phys};
 const hp=location.hash.slice(1).split('/');(HASH[hp[0]]||phys).addTo(map);
 if(hp.length===4&&hp.slice(1).every(x=>isFinite(+x)&&x!==''))map.setView([+hp[2],+hp[3]],+hp[1]);
-const OSM_ATTR='© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © <a href="https://carto.com/attributions">CARTO</a>';
-osm.on('add',()=>map.attributionControl.addAttribution(OSM_ATTR));osm.on('remove',()=>map.attributionControl.removeAttribution(OSM_ATTR));
-if(map.hasLayer(osm))map.attributionControl.addAttribution(OSM_ATTR);
+
 L.control.layers(BASES,null,{collapsed:true}).addTo(map);
 map.on('baselayerchange',e=>{const k=Object.keys(HASH).find(k=>HASH[k]===e.layer);try{history.replaceState(null,'',k==='phys'?location.pathname:'#'+k)}catch(_){}});
 // если Esri недоступен, переключаемся на OpenTopoMap
