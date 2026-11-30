@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Физическая карта мира</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1b26);--ink:light-dark(#0b3a5b,#e3eef6);--soft:light-dark(#4d6b80,#9fb7c8);--line:light-dark(#d5e2ea,#26404f);--panel:light-dark(#f2f7fa,#13283a);--ok:light-dark(#1d7a3a,#5fd185);--bad:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr);height:100%;gap:0 20px;padding:16px max(2vw,16px,env(safe-area-inset-right,0px)) 16px max(2vw,16px,env(safe-area-inset-left,0px))}
+header{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;padding-bottom:12px}
+h1{font-size:clamp(26px,3vw,36px);line-height:1.05;letter-spacing:-.02em;margin:0}
+header p{margin:0;color:var(--soft);font-size:14px}
+.mapbox{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);min-height:360px}
+#map{position:absolute;inset:0;background:#a9c8dd}
+.readout{position:absolute;left:10px;bottom:22px;z-index:900;display:flex;flex-wrap:wrap;gap:2px 14px;align-items:baseline;background:rgba(255,255,255,.93);color:#0b3a5b;border-radius:10px;padding:8px 12px;box-shadow:0 1px 4px #0004;pointer-events:none;max-width:calc(100% - 20px)}
+.readout b{font-size:clamp(18px,2.2vw,22px);white-space:nowrap;font-variant-numeric:tabular-nums}
+.readout span{color:#4d6b80;font-size:13px;white-space:nowrap}
+aside{overflow:auto;display:flex;flex-direction:column;gap:12px;padding-bottom:8px}
+.find{background:var(--panel);border-radius:14px;padding:14px}
+h2{font-size:18px;margin:0 0 8px;line-height:1.2}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select{font:16px system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--soft);border-radius:8px;min-height:44px;padding:0 10px}
+input.num{width:5.2em}
+input.txt{flex:1 1 10em}
+.btn{font:500 16px system-ui,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;min-height:44px;cursor:pointer;padding:0 14px}
+.btn:hover{border-color:var(--ink)}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.task{border:1px solid var(--line);border-radius:14px;padding:14px}
+.task h3{margin:0 0 4px;font-size:16px;display:flex;gap:10px;align-items:baseline}
+.task h3 i{font-style:normal;background:var(--ink);color:var(--bg);border-radius:50%;width:26px;height:26px;display:inline-grid;place-items:center;font-size:14px;flex:none}
+.task p{margin:0 0 10px;color:var(--soft);font-size:15px}
+.fb{margin:8px 0 0!important;font-size:15px!important}
+.fb.ok{color:var(--ok)!important}.fb.bad{color:var(--bad)!important}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--soft);margin-top:10px}
+.sym{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-1px}
+.sv{background:#c62828;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.sm{background:#6d4c41;clip-path:polygon(50% 0,100% 100%,0 100%)}
+.sw{background:#1565c0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #1565c0}
+.sc{background:#222;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px #222;width:10px;height:10px}
+.obj{display:flex;align-items:center;gap:4px;white-space:nowrap;font:500 13px system-ui,sans-serif;color:#1a1a1a;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff}
+.obj.i,.obj.r{font-style:italic;color:#0b3a5b;transform:translateX(-50%)}
+.obj.r{color:#4e342e;font-size:14px}
+.glab{font:12px system-ui,sans-serif;color:#0b3a5b;background:rgba(255,255,255,.88);padding:0 4px;border-radius:4px;white-space:nowrap;width:max-content}
+.glab.eq{color:#b3261e;font-weight:600}
+.pinlab{font:700 14px system-ui,sans-serif;color:#a3300f;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;width:max-content}
+.flag{width:22px;height:30px}
+@media(max-width:900px){
+.wrap{display:block;height:auto}
+.mapbox{height:min(68svh,560px)}
+aside{overflow:visible;margin-top:14px}
+.tasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Физическая карта мира</h1>
+  <p>Двигай карту мышкой или пальцем, колесо и щипок меняют масштаб. Нажми на карту, и там встанет флажок с координатами.</p>
+</header>
+
+<div class="mapbox">
+  <div id="map"></div>
+  <div class="readout"><b id="roMain">Наведи на карту</b><span id="roExact"></span></div>
+</div>
+
+<aside>
+  <div class="find">
+    <h2>Найти точку по координатам</h2>
+    <form id="ff" class="row">
+      <input class="num" id="fLat" type="number" min="0" max="85" step="any" value="1" aria-label="Широта">
+      <select id="fNS" aria-label="Полушарие по широте"><option value="1">° с.ш.</option><option value="-1" selected>° ю.ш.</option></select>
+      <input class="num" id="fLon" type="number" min="0" max="180" step="any" value="78" aria-label="Долгота">
+      <select id="fEW" aria-label="Полушарие по долготе"><option value="1">° в.д.</option><option value="-1" selected>° з.д.</option></select>
+      <button class="btn main" type="submit">Показать</button>
+    </form>
+    <div class="legend"><span><i class="sym sv"></i>вулкан</span><span><i class="sym sm"></i>гора</span><span><i class="sym sw"></i>водопад</span><span><i class="sym sc"></i>город</span></div>
+  </div>
+  <div class="tasks" id="tasks"></div>
+</aside>
+</div>
+
+<script src="leaflet/leaflet.js"></script>
+<script>
+{
+const OBJ=[
+['Котопахи',-0.68,-78.44,'v',5],['Чимборасо',-1.47,-78.82,'v',5],['Килиманджаро',-3.07,37.35,'v',4],['Везувий',40.82,14.43,'v',6],['Этна',37.75,14.99,'v',5],['Фудзияма',35.36,138.73,'v',5],['Ключевская Сопка',56.06,160.64,'v',4],['Орисаба',19.03,-97.27,'v',5],['Мауна-Лоа',19.48,-155.6,'v',4],['Гекла',63.98,-19.7,'v',6],['Попокатепетль',19.02,-98.62,'v',6],
+['Эверест',27.99,86.93,'m',3],['Аконкагуа',-32.65,-70.01,'m',4],['Эльбрус',43.35,42.44,'m',4],['Денали (Мак-Кинли)',63.07,-151,'m',4],['Монблан',45.83,6.86,'m',5],
+['Ниагарский',43.08,-79.07,'w',5],['Анхель',5.97,-62.54,'w',4],['Виктория',-17.92,25.86,'w',4],['Игуасу',-25.69,-54.44,'w',5],
+['Москва',55.75,37.62,'c',3],['Нью-Дели',28.61,77.21,'c',4],['Пекин',39.9,116.4,'c',3],['Токио',35.68,139.69,'c',4],['Каир',30.04,31.24,'c',4],['Лондон',51.5,-0.13,'c',4],['Париж',48.86,2.35,'c',5],['Нью-Йорк',40.71,-74.01,'c',4],['Торонто',43.65,-79.38,'c',6],['Мехико',19.43,-99.13,'c',4],['Рио-де-Жанейро',-22.9,-43.2,'c',4],['Буэнос-Айрес',-34.6,-58.38,'c',4],['Кейптаун',-33.92,18.42,'c',4],['Сидней',-33.87,151.21,'c',4],['Мумбаи',19.08,72.88,'c',5],['Кито',-0.18,-78.47,'c',6],['Южно-Сахалинск',46.96,142.73,'c',6],['Владивосток',43.12,131.89,'c',5],
+['о. Сахалин',50.3,143.1,'i',4],['о. Мадагаскар',-19,46.7,'i',3],['о. Гренландия',72,-41,'i',2],['о. Исландия',64.9,-18.6,'i',4],['о. Хоккайдо',43.4,142.8,'i',5],['о. Хонсю',36.5,138.8,'i',5],['о. Шри-Ланка',7.8,80.7,'i',5],['о. Тасмания',-42,146.6,'i',5],['о. Калимантан',0.6,114,'i',4],['о. Новая Гвинея',-5.5,141.5,'i',4],['о. Великобритания',53.5,-2,'i',5],['о. Суматра',-0.5,101.5,'i',4],['о. Кипр',35.1,33.2,'i',6],
+['Анды',-15,-71,'r',2],['Гималаи',29.5,82,'r',3],['Альпы',46.3,10,'r',5],['Кордильеры',43,-112,'r',2],['Уральские горы',58,59,'r',3],['Сахара',23,10,'r',2],['Амазонская низменность',-4,-62,'r',3],['Западно-Сибирская равнина',62,75,'r',3],['Тибет',33,88,'r',4],['Аппалачи',39,-79,'r',5]
+];
+const TASKS=[
+ {q:'Найди вулкан с координатами 1° ю.ш., 78° з.д.',hint:'Нажми «Показать точку». Флажок встанет точно в эти координаты, посмотри, какой вулкан рядом (можно приблизить).',pt:[-1,-78],kind:'txt',ph:'Название вулкана',
+  check:a=>/котопах/.test(a)?'Верно! Котопахи, Эквадор, Анды. Один из самых высоких действующих вулканов (5897 м).':/чимбораз/.test(a)?'Чимборасо тоже рядом, но ответ в учебниках обычно Котопахи. Запиши его, а Чимборасо можно упомянуть.':null},
+ {q:'На каком острове находится объект с координатами 50° с.ш., 143° в.д.?',hint:'Нажми «Показать точку» и посмотри, на каком острове стоит флажок.',pt:[50,143],kind:'txt',ph:'Название острова',
+  check:a=>/сахалин/.test(a)?'Верно! Остров Сахалин, самый большой остров России.':null},
+ {q:'Найди координаты г. Нью-Дели',hint:'Подсказка: это столица Индии. Найди город на карте, наведи на него мышку или нажми, и внизу карты будут координаты.',kind:'ll',
+  check:(la,lo)=>la>=27.5&&la<=29.5&&lo>=76&&lo<=78.5?'Верно! Нью-Дели: примерно 28° с.ш., 77° в.д.':null},
+ {q:'Найди координаты Ниагарского водопада',hint:'Подсказка: он на границе США и Канады, между озёрами Эри и Онтарио. Ищи синий значок водопада.',kind:'ll',
+  check:(la,lo)=>la>=42&&la<=44&&lo>=-80&&lo<=-78?'Верно! Ниагарский водопад: примерно 43° с.ш., 79° з.д.':null}
+];
+
+const map=L.map('map',{worldCopyJump:false,maxBounds:[[-88,-200],[88,200]],maxBoundsViscosity:1,minZoom:1,maxZoom:17,zoomSnap:0.5}).setView([20,10],2);
+const esri=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:8,noWrap:true,attribution:'Рельеф: Esri, US National Park Service'});
+const topo=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{minZoom:8.5,maxZoom:17,noWrap:true,attribution:'© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM | стиль © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'});
+const topoAll=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,noWrap:true,attribution:topo.options.attribution});
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,noWrap:true,attribution:'© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
+const phys=L.layerGroup([esri,topo]).addTo(map);
+L.control.layers({'Физическая':phys,'Рельеф (OpenTopoMap)':topoAll,'Обычная (OpenStreetMap)':osm},null,{collapsed:true}).addTo(map);
+// если Esri недоступен, переключаемся на OpenTopoMap
+let esriErr=0,esriOk=0;esri.on('tileload',()=>esriOk++);esri.on('tileerror',()=>{if(++esriErr>=4&&!esriOk&&map.hasLayer(phys)){map.removeLayer(phys);topoAll.addTo(map)}});
+
+function fmt(v,pos,neg){const a=Math.abs(v),d=Math.floor(a),m=Math.floor((a-d)*60);return {whole:Math.round(a)+'° '+(v>=0?pos:neg),exact:d+'°'+String(m).padStart(2,'0')+'′ '+(v>=0?pos:neg)}}
+function wrapLon(lo){return ((lo+540)%360)-180}
+const roMain=document.getElementById('roMain'),roExact=document.getElementById('roExact');
+function show(lat,lon){if(lat==null){roMain.textContent='Наведи на карту';roExact.textContent='';return}
+  const a=fmt(lat,'с.ш.','ю.ш.'),b=fmt(lon,'в.д.','з.д.');roMain.textContent=a.whole+', '+b.whole;roExact.textContent='точнее: '+a.exact+', '+b.exact}
+map.on('mousemove',e=>show(e.latlng.lat,wrapLon(e.latlng.lng)));
+
+// градусная сетка
+const grid=L.layerGroup().addTo(map);
+const STEPS=[[2,30],[3,10],[4,10],[5,5],[6,2],[7,1],[9,0.5],[10,0.25],[11,1/12],[99,1/60]];
+function gdeg(v,pos,neg){const a=Math.abs(v),d=Math.floor(a+1e-9),m=Math.round((a-d)*60);return (m?d+'°'+m+'′':d+'°')+(v>0?pos:v<0?neg:'')}
+function drawGrid(){
+  grid.clearLayers();const z=map.getZoom(),st=STEPS.find(s=>z<=s[0])[1],b=map.getBounds();
+  const s=Math.max(-85,b.getSouth()),n=Math.min(85,b.getNorth()),w=Math.max(-180,b.getWest()),e=Math.min(180,b.getEast());
+  const pad=(x)=>x;const tl=map.containerPointToLatLng([0,0]);
+  for(let lo=Math.ceil(w/st)*st;lo<=e+1e-9;lo+=st){const main=Math.abs(lo)<1e-9;
+    L.polyline([[-85,lo],[85,lo]],{color:main?'#c8281e':'#14324f',weight:main?2:1,opacity:main?.8:.4,interactive:false}).addTo(grid);
+    const x=map.latLngToContainerPoint([0,lo]).x;if(x>40&&x<map.getSize().x-30)L.marker(map.containerPointToLatLng([x,4]),{interactive:false,icon:L.divIcon({className:'',html:'<div class="glab" style="transform:translateX(-50%)">'+gdeg(lo,'в','з')+'</div>',iconSize:null})}).addTo(grid)}
+  for(let la=Math.ceil(s/st)*st;la<=n+1e-9;la+=st){const main=Math.abs(la)<1e-9;
+    L.polyline([[la,-180],[la,180]],{color:main?'#c8281e':'#14324f',weight:main?2:1,opacity:main?.8:.4,interactive:false}).addTo(grid);
+    const y=map.latLngToContainerPoint([la,0]).y;if(y>24&&y<map.getSize().y-10)L.marker(map.containerPointToLatLng([4,y]),{interactive:false,icon:L.divIcon({className:'',html:'<div class="glab'+(main?' eq':'')+'" style="transform:translateY(-50%)">'+gdeg(la,'с','ю')+(main?' экватор':'')+'</div>',iconSize:null})}).addTo(grid)}
+  for(const la of [23.44,-23.44,66.56,-66.56])if(la>s&&la<n)L.polyline([[la,-180],[la,180]],{color:'#c8281e',weight:1.2,opacity:.6,dashArray:'6 5',interactive:false}).addTo(grid);
+}
+map.on('moveend zoomend resize',drawGrid);
+
+// объекты
+const objLayer=L.layerGroup().addTo(map);
+const SYM={v:'sv',m:'sm',w:'sw',c:'sc'};
+function drawObj(){objLayer.clearLayers();const z=map.getZoom(),b=map.getBounds().pad(.2);
+  for(const [n,la,lo,t,mz] of OBJ){if(z<mz||!b.contains([la,lo]))continue;
+    const html=SYM[t]?'<div class="obj" style="transform:translate(-6px,-50%)"><i class="sym '+SYM[t]+'"></i>'+n+'</div>':'<div class="obj '+t+'">'+n+'</div>';
+    L.marker([la,lo],{interactive:false,keyboard:false,icon:L.divIcon({className:'',html,iconSize:null})}).addTo(objLayer)}}
+map.on('moveend zoomend',drawObj);
+
+// флажки
+const pinLayer=L.layerGroup().addTo(map);let pins={};
+const flagSvg='<svg class="flag" viewBox="0 0 22 30" style="transform:translate(-1px,-29px)"><path d="M2 2v27" stroke="#5a1a0c" stroke-width="2"/><path d="M2 2l18 5-18 6z" fill="#e8451e"/><circle cx="2" cy="28" r="2.5" fill="#e8451e"/></svg>';
+function addPin(lat,lon,key){
+  if(pins[key])pinLayer.removeLayer(pins[key]);
+  const a=fmt(lat,'с.ш.','ю.ш.'),b=fmt(lon,'в.д.','з.д.'),lbl=(key!=='click'?key+': ':'')+a.whole+', '+b.whole;
+  pins[key]=L.marker([lat,lon],{interactive:false,icon:L.divIcon({className:'',iconSize:null,html:'<div style="position:relative">'+flagSvg+'<div class="pinlab" style="position:absolute;left:22px;top:-30px">'+lbl+'</div></div>'})}).addTo(pinLayer);
+  show(lat,lon);
+}
+map.on('click',e=>{const lo=wrapLon(e.latlng.lng);addPin(e.latlng.lat,lo,'click')});
+
+document.getElementById('ff').addEventListener('submit',e=>{e.preventDefault();
+  const la=(+document.getElementById('fLat').value||0)*document.getElementById('fNS').value,lo=(+document.getElementById('fLon').value||0)*document.getElementById('fEW').value;
+  if(Math.abs(la)>85||Math.abs(lo)>180)return;addPin(la,lo,'Точка');map.flyTo([la,lo],6)});
+
+const tbox=document.getElementById('tasks');
+tbox.innerHTML=TASKS.map((t,i)=>`<div class="task"><h3><i>${i+1}</i><span>${t.q}</span></h3><p>${t.hint}</p>
+<form class="row" data-i="${i}">${t.pt?`<button class="btn" type="button" data-show="${i}">Показать точку</button>`:''}
+${t.kind==='txt'?`<input class="txt" id="a${i}" placeholder="${t.ph}" autocomplete="off">`:
+`<input class="num" id="la${i}" type="number" min="0" max="90" step="any" placeholder="°" aria-label="Широта"><select id="ns${i}"><option value="1">с.ш.</option><option value="-1">ю.ш.</option></select>
+<input class="num" id="lo${i}" type="number" min="0" max="180" step="any" placeholder="°" aria-label="Долгота"><select id="ew${i}"><option value="1">в.д.</option><option value="-1">з.д.</option></select>`}
+<button class="btn main" type="submit">Проверить</button></form><p class="fb" id="fb${i}" hidden></p></div>`).join('');
+tbox.addEventListener('click',e=>{const b=e.target.closest('[data-show]');if(!b)return;const i=+b.dataset.show,t=TASKS[i];addPin(t.pt[0],t.pt[1],'Задание '+(i+1));map.flyTo(t.pt,6);document.querySelector('.mapbox').scrollIntoView({behavior:'smooth',block:'nearest'})});
+tbox.addEventListener('submit',e=>{e.preventDefault();const i=+e.target.dataset.i,t=TASKS[i],fb=document.getElementById('fb'+i);let r;fb.hidden=false;
+  if(t.kind==='txt'){const a=document.getElementById('a'+i).value.trim().toLowerCase().replace(/ё/g,'е');if(!a){fb.className='fb bad';fb.textContent='Сначала впиши ответ.';return}r=t.check(a)}
+  else{const la=document.getElementById('la'+i).value,lo=document.getElementById('lo'+i).value;if(la===''||lo===''){fb.className='fb bad';fb.textContent='Впиши обе координаты: широту и долготу.';return}
+    r=t.check(+la*document.getElementById('ns'+i).value,+lo*document.getElementById('ew'+i).value)}
+  fb.className='fb '+(r?'ok':'bad');fb.textContent=r||'Пока не то. Проверь полушария (с.ш./ю.ш., в.д./з.д.) и попробуй ещё раз.'});
+
+drawGrid();drawObj();
+}
+</script>
+</body>
+</html>
