@@ -156,19 +156,26 @@ const esri=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Wor
 const topoAll=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,noWrap:true,attribution:'© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM | стиль © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'});
 // основной ключ работает только на xeningem.github.io, второй — на локальной копии (localhost)
 const CARTO_KEY=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)?'cb1_5iph_2_07297c480629d302f67661a7':'cb1_5iph_1_5a1c6bd60194a5bc9d3c3afb';
-const osm=L.maplibreGL({style:'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json?key='+CARTO_KEY,attribution:'© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © <a href="https://carto.com/attributions">CARTO</a>'});
-// подписи на русском: name:ru, если есть, иначе как в стиле
-osm.once('add',()=>{const gl=osm.getMaplibreMap();let done=false;
-  gl.on('style.load',()=>{if(done)return;done=true;
+const CARTO_ATTR='© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © <a href="https://carto.com/attributions">CARTO</a>';
+// векторный Voyager; labelsOnly: оставить только подписи мест и вод (для наложения на физическую карту)
+function voyager(labelsOnly){
+  const lay=L.maplibreGL({style:'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json?key='+CARTO_KEY,attribution:CARTO_ATTR});
+  lay.on('add',()=>{const gl=lay.getMaplibreMap();gl.once('style.load',()=>{
     const ru=['get','name:ru'],EN='["get","name:en"]',RU='["coalesce",["get","name:ru"],["get","name:en"]]';
-    for(const l of gl.getStyle().layers){if(l.type!=='symbol'||/^roadname|housenumber/.test(l.id))continue;
+    for(const l of gl.getStyle().layers){
+      if(labelsOnly&&(l.type!=='symbol'||!/^(place_|watername_|waterway_label)/.test(l.id)||/hamlet|suburb/.test(l.id))){gl.setLayoutProperty(l.id,'visibility','none');continue}
+      if(l.type!=='symbol'||/^roadname|housenumber/.test(l.id))continue;
       const tf=gl.getLayoutProperty(l.id,'text-field');if(!tf||typeof tf!=='object')continue;const s=JSON.stringify(tf);
       try{if(s.includes(EN))gl.setLayoutProperty(l.id,'text-field',JSON.parse(s.split(EN).join(RU)));
         else if(tf[0]!=='step'&&tf[0]!=='interpolate')gl.setLayoutProperty(l.id,'text-field',['coalesce',ru,tf])}catch(_){}}})});
+  return lay}
+const osm=voyager(false);
+const esriL=L.tileLayer(esri._url,esri.options);
+const physLab=L.layerGroup([esriL,voyager(true)]);
 const phys=esri;
-const BASES={'Физическая':phys,'Рельеф (OpenTopoMap)':topoAll,'Обычная (OpenStreetMap)':osm},HASH={osm:osm,topo:topoAll,phys:phys};
+const BASES={'Физическая':phys,'Физическая с подписями':physLab,'Рельеф (OpenTopoMap)':topoAll,'Обычная (OpenStreetMap)':osm},HASH={osm:osm,topo:topoAll,phys:phys,physl:physLab};
 const hp=location.hash.slice(1).split('/');(HASH[hp[0]]||phys).addTo(map);
-const MAXZ=l=>l===phys?10:17;const fitZoom=l=>{map.setMaxZoom(MAXZ(l));if(map.getZoom()>MAXZ(l))map.setZoom(MAXZ(l))};
+const MAXZ=l=>l===phys||l===physLab?10:17;const fitZoom=l=>{map.setMaxZoom(MAXZ(l));if(map.getZoom()>MAXZ(l))map.setZoom(MAXZ(l))};
 fitZoom(HASH[hp[0]]||phys);
 if(hp.length===4&&hp.slice(1).every(x=>isFinite(+x)&&x!==''))map.setView([+hp[2],+hp[3]],Math.min(+hp[1],map.getMaxZoom()));
 
@@ -209,11 +216,11 @@ map.on('moveend zoomend resize',drawGrid);
 // объекты
 const objLayer=L.layerGroup().addTo(map);
 const SYM={v:'sv',m:'sm',w:'sw',c:'sc'};
-function drawObj(){objLayer.clearLayers();const z=map.getZoom(),b=map.getBounds().pad(.2);
-  for(const [n,la,lo,t,mz] of OBJ){if(z<mz||!b.contains([la,lo]))continue;
+function drawObj(){objLayer.clearLayers();const z=map.getZoom(),b=map.getBounds().pad(.2),cartoLabels=map.hasLayer(osm)||map.hasLayer(physLab);
+  for(const [n,la,lo,t,mz] of OBJ){if(z<mz||!b.contains([la,lo])||(cartoLabels&&t==='c'))continue;
     const html=SYM[t]?'<div class="obj" style="transform:translate(-6px,-50%)"><i class="sym '+SYM[t]+'"></i>'+n+'</div>':'<div class="obj '+t+'">'+n+'</div>';
     L.marker([la,lo],{interactive:false,keyboard:false,icon:L.divIcon({className:'',html,iconSize:null})}).addTo(objLayer)}}
-map.on('moveend zoomend',drawObj);
+map.on('moveend zoomend baselayerchange',drawObj);
 
 // флажки
 const pinLayer=L.layerGroup().addTo(map);let pins={};
