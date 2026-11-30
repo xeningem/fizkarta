@@ -152,14 +152,19 @@ const TASKS=[
 ];
 
 const map=L.map('map',{worldCopyJump:false,maxBounds:[[-88,-200],[88,200]],maxBoundsViscosity:1,minZoom:1,maxZoom:17,zoomSnap:0.5}).setView([20,10],2);
-const esri=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Physical_Map/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:8,maxZoom:17,noWrap:true,attribution:'Рельеф: Esri, US National Park Service'});
-const topoAll=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,noWrap:true,attribution:'© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM | стиль © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'});
+const OTM_URL='https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',OTM_ATTR='© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, SRTM | стиль © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)';
+// OpenTopoMap до 10-го масштаба рисует физическую карту (цвета высот), с 11-го — топографическую; для «Физической» берём только первую
+const physTiles=()=>L.tileLayer(OTM_URL,{maxNativeZoom:10,maxZoom:17,noWrap:true,attribution:OTM_ATTR});
+const topoAll=L.tileLayer(OTM_URL,{maxZoom:17,noWrap:true,attribution:OTM_ATTR});
 // основной ключ работает только на xeningem.github.io, второй — на локальной копии (localhost)
 const CARTO_KEY=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)?'cb1_5iph_2_07297c480629d302f67661a7':'cb1_5iph_1_5a1c6bd60194a5bc9d3c3afb';
 const CARTO_ATTR='© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © <a href="https://carto.com/attributions">CARTO</a>';
 // векторный Voyager; labelsOnly: оставить только подписи мест и вод (для наложения на физическую карту)
 function voyager(labelsOnly){
   const lay=L.maplibreGL({style:'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json?key='+CARTO_KEY,attribution:CARTO_ATTR});
+  // адаптер сам добавляет подпись авторов при загрузке, но не убирает её — убираем сами
+  let attr='';lay.on('add',()=>lay.getMaplibreMap().once('load',()=>{attr=lay.getAttribution()}));
+  lay.on('remove',()=>{if(attr)map.attributionControl.removeAttribution(attr);attr=''});
   lay.on('add',()=>{const gl=lay.getMaplibreMap();gl.once('style.load',()=>{
     const ru=['get','name:ru'],EN='["get","name:en"]',RU='["coalesce",["get","name:ru"],["get","name:en"]]';
     for(const l of gl.getStyle().layers){
@@ -170,21 +175,18 @@ function voyager(labelsOnly){
         else if(tf[0]!=='step'&&tf[0]!=='interpolate')gl.setLayoutProperty(l.id,'text-field',['coalesce',ru,tf])}catch(_){}}})});
   return lay}
 const osm=voyager(false);
-const esriL=L.tileLayer(esri._url,esri.options);
-const physLab=L.layerGroup([esriL,voyager(true)]);
-const phys=esri;
-const BASES={'Физическая':phys,'Физическая с подписями':physLab,'Рельеф (OpenTopoMap)':topoAll,'Обычная (OpenStreetMap)':osm},HASH={osm:osm,topo:topoAll,phys:phys,physl:physLab};
+const physLab=L.layerGroup([physTiles(),voyager(true)]);
+const phys=physTiles();
+const BASES={'Физическая':phys,'Физическая с подписями':physLab,'Топографическая (OpenTopoMap)':topoAll,'Обычная (OpenStreetMap)':osm},HASH={osm:osm,topo:topoAll,phys:phys,physl:physLab};
 const hp=location.hash.slice(1).split('/');(HASH[hp[0]]||phys).addTo(map);
-const MAXZ=l=>l===phys||l===physLab?10:17;const fitZoom=l=>{map.setMaxZoom(MAXZ(l));if(map.getZoom()>MAXZ(l))map.setZoom(MAXZ(l))};
+const MAXZ=l=>l===phys||l===physLab?12:17;const fitZoom=l=>{map.setMaxZoom(MAXZ(l));if(map.getZoom()>MAXZ(l))map.setZoom(MAXZ(l))};
 fitZoom(HASH[hp[0]]||phys);
 if(hp.length===4&&hp.slice(1).every(x=>isFinite(+x)&&x!==''))map.setView([+hp[2],+hp[3]],Math.min(+hp[1],map.getMaxZoom()));
 
 L.control.layers(BASES,null,{collapsed:true}).addTo(map);
-// у физической карты подробные плитки только до 8-го масштаба: дальше разрешаем приблизить чуть-чуть
+// физическая карта есть только до 10-го масштаба: дальше разрешаем приблизить на два шага
 map.on('baselayerchange',e=>fitZoom(e.layer));
 map.on('baselayerchange',e=>{const k=Object.keys(HASH).find(k=>HASH[k]===e.layer);try{history.replaceState(null,'',k==='phys'?location.pathname:'#'+k)}catch(_){}});
-// если Esri недоступен, переключаемся на OpenTopoMap
-let esriErr=0,esriOk=0;esri.on('tileload',()=>esriOk++);esri.on('tileerror',()=>{if(++esriErr>=4&&!esriOk&&map.hasLayer(phys)){map.removeLayer(phys);topoAll.addTo(map);fitZoom(topoAll)}});
 
 function fmt(v,pos,neg){const h=v>=0?pos:neg,ts=Math.round(Math.abs(v)*3600),d=Math.floor(ts/3600),m=Math.floor(ts%3600/60),s=ts%60;
   return {whole:Math.round(Math.abs(v))+'° '+h,exact:d+'°'+String(m).padStart(2,'0')+'′'+String(s).padStart(2,'0')+'″ '+h}}
@@ -197,7 +199,7 @@ map.on('mousemove',e=>show(e.latlng.lat,wrapLon(e.latlng.lng)));
 
 // градусная сетка
 const grid=L.layerGroup().addTo(map);
-const STEPS=[[2,30],[3,10],[4,10],[5,5],[6,2],[7,1],[9,0.5],[10,0.25],[11,1/12],[99,1/60]];
+const STEPS=[[2,30],[3,10],[4,10],[5,5],[6,2],[7,1],[9,0.5],[10,0.25],[11,1/12],[12,1/30],[99,1/60]];
 function gdeg(v,pos,neg){const a=Math.abs(v),d=Math.floor(a+1e-9),m=Math.round((a-d)*60);return (m?d+'°'+m+'′':d+'°')+(v>0?pos:v<0?neg:'')}
 function drawGrid(){
   grid.clearLayers();const z=map.getZoom(),st=STEPS.find(s=>z<=s[0])[1],b=map.getBounds();

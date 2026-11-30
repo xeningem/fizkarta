@@ -2,4 +2,4 @@
 
 Интерактивная физическая карта с градусной сеткой и заданиями по координатам для школьников.
 
-Подложки: Esri World Physical, OpenTopoMap, OpenStreetMap. Библиотека Leaflet 1.9.4.
+Подложки: OpenTopoMap (физическая и топографическая), CARTO Voyager (данные OpenStreetMap). Библиотеки Leaflet и MapLibre.
