@@ -2,4 +2,4 @@
 
 Интерактивная физическая карта с градусной сеткой и заданиями по координатам для школьников.
 
-Подложки: OpenTopoMap (физическая и топографическая), CARTO Voyager (данные OpenStreetMap). Библиотеки Leaflet и MapLibre.
+Подложки: Sentinel-2 cloudless (EOX) с тенями рельефа Esri, OpenTopoMap (физическая и топографическая), CARTO Voyager (данные OpenStreetMap). Библиотеки Leaflet и MapLibre.

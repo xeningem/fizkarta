@@ -69,6 +69,7 @@ details.more>div{display:flex;flex-direction:column;gap:12px;padding-bottom:14px
 .glab.eq{color:#b3261e;font-weight:600}
 .pinlab{font:700 14px system-ui,sans-serif;color:#a3300f;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;width:max-content}
 .flag{width:22px;height:30px}
+.s2{filter:brightness(1.12) saturate(1.05)}
 @media(max-width:900px){
 .wrap{display:block;height:auto}
 .mapbox{height:min(68svh,560px)}
@@ -161,7 +162,7 @@ const CARTO_KEY=/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)?'cb
 const CARTO_ATTR='© участники <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © <a href="https://carto.com/attributions">CARTO</a>';
 // векторный Voyager; labelsOnly: оставить только подписи мест и вод (для наложения на физическую карту)
 function voyager(labelsOnly){
-  const lay=L.maplibreGL({style:'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json?key='+CARTO_KEY,attribution:CARTO_ATTR});
+  const lay=L.maplibreGL({style:'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json?key='+CARTO_KEY,attribution:CARTO_ATTR,pane:labelsOnly?'labels':'tilePane'});
   // адаптер сам добавляет подпись авторов при загрузке, но не убирает её — убираем сами
   let attr='';lay.on('add',()=>lay.getMaplibreMap().once('load',()=>{attr=lay.getAttribution()}));
   lay.on('remove',()=>{if(attr)map.attributionControl.removeAttribution(attr);attr=''});
@@ -175,18 +176,25 @@ function voyager(labelsOnly){
         else if(tf[0]!=='step'&&tf[0]!=='interpolate')gl.setLayoutProperty(l.id,'text-field',['coalesce',ru,tf])}catch(_){}}})});
   return lay}
 const osm=voyager(false);
+// природная: безоблачные снимки Sentinel-2 + тени рельефа Esri, наложенные умножением
+map.createPane('shade');Object.assign(map.getPane('shade').style,{zIndex:250,mixBlendMode:'multiply',pointerEvents:'none'});
+map.createPane('labels');Object.assign(map.getPane('labels').style,{zIndex:350,pointerEvents:'none'});
+const S2_ATTR='<a href="https://s2maps.eu">Sentinel-2 cloudless</a> © EOX (Copernicus Sentinel 2024) | рельеф: Esri';
+const s2=()=>L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg',{maxNativeZoom:14,maxZoom:17,noWrap:true,className:'s2',attribution:S2_ATTR});
+const shade=()=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',{pane:'shade',maxNativeZoom:16,maxZoom:17,noWrap:true,opacity:.55});
+const nat=L.layerGroup([s2(),shade()]),natLab=L.layerGroup([s2(),shade(),voyager(true)]);
 const physLab=L.layerGroup([physTiles(),voyager(true)]);
 const phys=physTiles();
-const BASES={'Физическая':phys,'Физическая с подписями':physLab,'Топографическая (OpenTopoMap)':topoAll,'Обычная (OpenStreetMap)':osm},HASH={osm:osm,topo:topoAll,phys:phys,physl:physLab};
-const hp=location.hash.slice(1).split('/');(HASH[hp[0]]||phys).addTo(map);
-const MAXZ=l=>l===phys||l===physLab?12:17;const fitZoom=l=>{map.setMaxZoom(MAXZ(l));if(map.getZoom()>MAXZ(l))map.setZoom(MAXZ(l))};
-fitZoom(HASH[hp[0]]||phys);
+const BASES={'Природная с подписями':natLab,'Природная (спутник)':nat,'Физическая':phys,'Физическая с подписями':physLab,'Топографическая (OpenTopoMap)':topoAll,'Обычная (OpenStreetMap)':osm},HASH={natl:natLab,nat:nat,osm:osm,topo:topoAll,phys:phys,physl:physLab},DEF=natLab;
+const hp=location.hash.slice(1).split('/');(HASH[hp[0]]||DEF).addTo(map);
+const MAXZ=l=>l===phys||l===physLab?12:l===nat||l===natLab?16:17;const fitZoom=l=>{map.setMaxZoom(MAXZ(l));if(map.getZoom()>MAXZ(l))map.setZoom(MAXZ(l))};
+fitZoom(HASH[hp[0]]||DEF);
 if(hp.length===4&&hp.slice(1).every(x=>isFinite(+x)&&x!==''))map.setView([+hp[2],+hp[3]],Math.min(+hp[1],map.getMaxZoom()));
 
 L.control.layers(BASES,null,{collapsed:true}).addTo(map);
 // физическая карта есть только до 10-го масштаба: дальше разрешаем приблизить на два шага
 map.on('baselayerchange',e=>fitZoom(e.layer));
-map.on('baselayerchange',e=>{const k=Object.keys(HASH).find(k=>HASH[k]===e.layer);try{history.replaceState(null,'',k==='phys'?location.pathname:'#'+k)}catch(_){}});
+map.on('baselayerchange',e=>{const k=Object.keys(HASH).find(k=>HASH[k]===e.layer);try{history.replaceState(null,'',e.layer===DEF?location.pathname:'#'+k)}catch(_){}});
 
 function fmt(v,pos,neg){const h=v>=0?pos:neg,ts=Math.round(Math.abs(v)*3600),d=Math.floor(ts/3600),m=Math.floor(ts%3600/60),s=ts%60;
   return {whole:Math.round(Math.abs(v))+'° '+h,exact:d+'°'+String(m).padStart(2,'0')+'′'+String(s).padStart(2,'0')+'″ '+h}}
@@ -218,7 +226,7 @@ map.on('moveend zoomend resize',drawGrid);
 // объекты
 const objLayer=L.layerGroup().addTo(map);
 const SYM={v:'sv',m:'sm',w:'sw',c:'sc'};
-function drawObj(){objLayer.clearLayers();const z=map.getZoom(),b=map.getBounds().pad(.2),cartoLabels=map.hasLayer(osm)||map.hasLayer(physLab);
+function drawObj(){objLayer.clearLayers();const z=map.getZoom(),b=map.getBounds().pad(.2),cartoLabels=map.hasLayer(osm)||map.hasLayer(physLab)||map.hasLayer(natLab);
   for(const [n,la,lo,t,mz] of OBJ){if(z<mz||!b.contains([la,lo])||(cartoLabels&&t==='c'))continue;
     const html=SYM[t]?'<div class="obj" style="transform:translate(-6px,-50%)"><i class="sym '+SYM[t]+'"></i>'+n+'</div>':'<div class="obj '+t+'">'+n+'</div>';
     L.marker([la,lo],{interactive:false,keyboard:false,icon:L.divIcon({className:'',html,iconSize:null})}).addTo(objLayer)}}
